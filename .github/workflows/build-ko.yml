@@ -1,0 +1,141 @@
+name: Build Korean MIBoard
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: '업스트림 태그 또는 브랜치 (latest = 최신 릴리스, 예: v0.2.2, main)'
+        required: false
+        default: latest
+        type: string
+      default_ko:
+        description: '기본 언어를 한국어로 설정'
+        required: false
+        default: true
+        type: boolean
+  schedule:
+    - cron: '17 3 * * *' # 매일 12:17 KST — 업스트림에 새 릴리스가 있으면 자동 빌드
+  push:
+    branches: [main]
+    paths:
+      - 'translations/**'
+      - 'scripts/localize.mjs'
+      - '.github/workflows/build-ko.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ko
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: blagodaren/miboard
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout (이 저장소)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 업스트림 버전 확인
+        id: ref
+        shell: bash
+        run: |
+          ref="${{ inputs.upstream_ref }}"
+          if [[ -z "$ref" || "$ref" == latest ]]; then
+            ref="$(gh api "repos/$UPSTREAM_REPO/releases/latest" --jq .tag_name)"
+          fi
+          tag="${ref}-ko"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # 예약 실행은 이미 빌드한 버전이면 건너뜀
+          if [[ "${{ github.event_name }}" == schedule ]] && gh release view "$tag" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "이미 빌드됨: $tag"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "### 업스트림 $ref → 릴리스 $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 업스트림 소스 가져오기
+        if: steps.ref.outputs.skip != 'true'
+        run: git clone --depth 1 --branch "${{ steps.ref.outputs.ref }}" "https://github.com/$UPSTREAM_REPO.git" upstream
+
+      - name: Setup Node.js
+        if: steps.ref.outputs.skip != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: 한글화 (ko 추가, ru 제거)
+        if: steps.ref.outputs.skip != 'true'
+        shell: bash
+        run: |
+          flag=""
+          # 수동 실행이 아니면(예약/푸시) 기본 언어는 한국어
+          if [[ "${{ github.event_name }}" != workflow_dispatch || "${{ inputs.default_ko }}" == true ]]; then flag="--default-ko"; fi
+          node scripts/localize.mjs upstream $flag
+          if [[ -s upstream/ko-localize-report.txt ]]; then
+            { echo '#### 번역 보강 필요'; echo '```'; cat upstream/ko-localize-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 의존성 설치
+        if: steps.ref.outputs.skip != 'true'
+        working-directory: upstream
+        run: npm ci
+
+      - name: 타입 검사 (번역 키 누락 확인)
+        if: steps.ref.outputs.skip != 'true'
+        working-directory: upstream
+        run: npm run check
+
+      - name: 빌드 및 패키징
+        if: steps.ref.outputs.skip != 'true'
+        working-directory: upstream
+        run: |
+          npm run build
+          npm run build:cdn-fonts
+          npm run zip && npm run check:release
+          npm run zip:cdn-fonts && npm run check:release:cdn-fonts
+
+      - name: 아티팩트 업로드
+        if: steps.ref.outputs.skip != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: miboard-ko-${{ steps.ref.outputs.ref }}
+          path: |
+            upstream/dist.zip
+            upstream/dist.zip.sha256
+            upstream/dist-cdn-fonts.zip
+            upstream/dist-cdn-fonts.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: GitHub 릴리스 게시
+        if: steps.ref.outputs.skip != 'true'
+        shell: bash
+        run: |
+          tag="${{ steps.ref.outputs.tag }}"
+          ref="${{ steps.ref.outputs.ref }}"
+          files=(upstream/dist.zip upstream/dist.zip.sha256 upstream/dist-cdn-fonts.zip upstream/dist-cdn-fonts.zip.sha256)
+          notes="[blagodaren/miboard](https://github.com/$UPSTREAM_REPO) \`$ref\` 한글판 (한국어 + English, 러시아어 제거).
+
+          mihomo 설정 예시:
+          \`\`\`yaml
+          external-ui: ui
+          external-ui-name: miboard
+          external-ui-url: \"https://github.com/${{ github.repository }}/releases/latest/download/dist.zip\"
+          \`\`\`"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            args=("$tag" "${files[@]}" --target "${{ github.sha }}" --title "MIBoard $ref 한글판" --notes "$notes")
+            [[ "$ref" == v* && "$ref" != *-* ]] || args+=(--prerelease --latest=false)
+            gh release create "${args[@]}"
+          fi
