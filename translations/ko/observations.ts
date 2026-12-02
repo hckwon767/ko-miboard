@@ -1,0 +1,33 @@
+import type { Message } from '../../i18n-types'
+import type { en } from '../en/observations'
+
+export const ko: Record<keyof typeof en, Message> = {
+  'observations.range': '연결 범위',
+  'observations.shortHint': '선택한 기간에 관찰된 연결의 전체 수명 합계입니다.',
+  'observations.about': '이 기록의 집계 방식',
+  'observations.regionHint': '관찰된 연결 · 식별된 국가별 비율',
+  'observations.oldestConnection': '가장 먼저 관찰된 연결',
+  'observations.active': '현재 활성',
+  'observations.1h': '관찰됨 · 1시간',
+  'observations.24h': '관찰됨 · 24시간',
+  'observations.7d': '관찰됨 · 7일',
+  'observations.hint': '이 기간 안에 마지막으로 확인된 활성 연결과 저장된 연결입니다. 사용량은 선택한 기간 안에서 측정한 트래픽이 아니라 연결의 전체 수명 카운터입니다. 패널이 연결되어 있는 동안 관찰한 내용만 사용할 수 있습니다.',
+  'observations.off': '기록이 꺼져 있어 활성 연결만 볼 수 있습니다. 설정 → 연결 기록에서 보관을 켜세요.',
+  'observations.loading': '저장된 기록 불러오는 중…',
+  'observations.retention': '이 보기는 기록 보관 설정과 저장 연결 5,000개 한도의 제약을 받습니다.',
+  'observations.gap': '일부 연결은 스트림이 끊기기 전에 마지막으로 확인되었습니다. 최종 카운터가 불완전할 수 있습니다.',
+  'observations.geo': '저장된 연결은 기록된 GeoIP 또는 IP의 로컬 조회를 사용합니다. 과거 목적지에 현재의 DNS 응답을 대신 쓰지 않습니다.',
+  'observations.settings': '기록 설정',
+  'analysis.applications': '애플리케이션',
+  'analysis.networks': '네트워크 / ASN',
+  'analysis.application': '애플리케이션',
+  'analysis.network': '네트워크 / ASN',
+  'analysis.unknownApplication': '식별되지 않은 애플리케이션',
+  'analysis.unknownNetwork': '식별되지 않은 ASN',
+  'analysis.sourceDevice': '출발지 기기',
+  'analysis.processPath': '프로세스 경로',
+  'analysis.searchApplications': '애플리케이션, 기기 또는 도메인',
+  'analysis.searchNetworks': 'ASN, 조직 또는 도메인',
+  'analysis.applicationsHint': '애플리케이션은 출발지 기기와 프로세스 경로 또는 이름별로 구분됩니다. 코어가 프로세스를 식별하지 못하면 해당 트래픽은 식별되지 않은 상태로 남습니다. 라우터는 보통 다른 기기에서 실행 중인 애플리케이션을 식별할 수 없습니다.',
+  'analysis.networksHint': '코어가 보고한 목적지 ASN입니다. ASN이 없으면 식별되지 않은 상태로 두며 도메인 이름으로 조직을 추정하지 않습니다.',
+}
