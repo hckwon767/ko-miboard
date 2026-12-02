@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // 업스트림 MIBoard 소스에 한국어를 입히고 러시아어를 제거합니다.
-//   node scripts/localize.mjs <업스트림 디렉터리> [--default-ko]
+//   node scripts/localize.mjs <업스트림 디렉터리> [--default-ko] [--repo 계정/저장소]
+// --repo: 대시보드의 업데이트 확인과 dist.zip 안내가 가리킬 저장소 (기본값: $GITHUB_REPOSITORY)
 // 기존 코드와 맞지 않는 부분이 있으면 조용히 넘어가지 않고 오류로 중단합니다.
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const args = process.argv.slice(2)
-const root = path.resolve(args.find(a => !a.startsWith('--')) ?? '')
+const repoIndex = args.indexOf('--repo')
+const repo = repoIndex >= 0 ? args[repoIndex + 1] : process.env.GITHUB_REPOSITORY
+if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('--repo 계정/저장소 를 지정하세요 (예: --repo hckwon767/ko-miboard)')
+const root = path.resolve(args.find((a, i) => !a.startsWith('--') && i !== repoIndex + 1) ?? '')
 const defaultKo = args.includes('--default-ko')
 const here = path.dirname(new URL(import.meta.url).pathname)
 const translations = path.resolve(here, '../translations/ko')
@@ -89,7 +93,28 @@ edit('src/lib/settings-transfer.ts', "p.locale === 'en' || p.locale === 'ru'", "
 edit('src/lib/geography.ts', "locale = 'ru'", "locale = 'ko'", { optional: true })
 edit('index.html', 'MIBoard — панель управления mihomo.', 'MIBoard — mihomo 대시보드.', { optional: true })
 
-// 5) 남은 러시아어 참조 점검 ------------------------------------------------
+// 5) 업데이트 확인 대상을 이 저장소의 릴리스로 변경 ---------------------------
+//    (릴리스 API, dist.zip 링크, 릴리스 URL 검증 3곳 + 설정 화면 안내가 모두 이 값을 사용)
+{
+  const file = 'src/lib/app-version.ts'
+  const upstream = 'blagodaren/miboard'
+  const text = read(file)
+  const count = text.split(upstream).length - 1
+  if (count < 3) throw new Error(`${file}: 업스트림 저장소 참조를 ${count}곳만 찾았습니다(3곳 예상). 업스트림 구조가 바뀌었을 수 있습니다.`)
+  write(file, text.replaceAll(upstream, repo))
+  console.log(`  수정 ${file} (${upstream} → ${repo}, ${count}곳)`)
+  // 다른 소스에 남은 참조가 있으면 알려줌
+  const stray = []
+  const walk = d => fs.readdirSync(p(d), { withFileTypes: true }).forEach(e => {
+    const rel = path.join(d, e.name)
+    if (e.isDirectory()) walk(rel)
+    else if (/\.(ts|svelte|js|html)$/.test(e.name) && read(rel).includes(upstream)) stray.push(rel)
+  })
+  walk('src')
+  if (stray.length) throw new Error(`업스트림 저장소 참조가 남아 있습니다: ${stray.join(', ')}`)
+}
+
+// 6) 남은 러시아어 참조 점검 ------------------------------------------------
 const leftovers = []
 for (const f of ['src/Bootstrap.svelte', 'src/lib/i18n.svelte.ts', 'src/lib/settings-transfer.ts', 'src/components/SettingsSync.svelte']) {
   if (/'ru'|"ru"|ru-RU|locales\/ru/.test(read(f))) leftovers.push(f)
